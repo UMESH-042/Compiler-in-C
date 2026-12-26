@@ -1,0 +1,6 @@
+/build/
+/ccompiler
+/compiler.exe
+*.o
+*.obj
+*.exe

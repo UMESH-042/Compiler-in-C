@@ -1,17 +1,29 @@
-CC = gcc
-CFLAGS = -Wall -Wextra -Iinclude
+CXX ?= g++
+CXXFLAGS ?= -std=c++17 -Wall -Wextra -Wpedantic -O2
+CPPFLAGS += -Isrc
+BUILD := build
+BIN := $(BUILD)/ccompiler
+CORE := src/lexer.cpp src/parser.cpp src/ast.cpp
+HEADERS := $(wildcard src/*.hpp)
 
-SRC = src/main.c src/lexer.c src/parser.c src/ast.c src/semantic.c src/codegen.c src/symbol_table.c
-OBJ = $(SRC:.c=.o)
-EXEC = ccompiler
+.PHONY: all test clean
+all: $(BIN)
 
-all: $(EXEC)
+$(BIN): src/main.cpp $(CORE) $(HEADERS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) src/main.cpp $(CORE) -o $@
 
-$(EXEC): $(OBJ)
-	$(CC) $(CFLAGS) -o $(EXEC) $(OBJ)
+$(BUILD)/frontend_tests: tests/frontend_tests.cpp $(CORE) $(HEADERS) | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/frontend_tests.cpp $(CORE) -o $@
 
-%.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
+$(BIN): | $(BUILD)
+$(BUILD):
+	mkdir -p $(BUILD)
+
+test: $(BIN) $(BUILD)/frontend_tests
+	./$(BUILD)/frontend_tests
+	./$(BIN) tests/test.c --ast
+	./$(BIN) tests/sample1.c --ast
+	! ./$(BIN) tests/sample2.c --ast
 
 clean:
-	rm -f $(OBJ) $(EXEC)
+	rm -rf $(BUILD)
