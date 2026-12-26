@@ -22,4 +22,5 @@ using IR = std::vector<Instruction>;
 IR lower(const std::vector<Unit>& units);
 void optimize(IR& code);
 void dump(const IR& code, std::ostream& out);
-void emit_elf(const IR& code, const std::string& output);
+enum class Target { Windows, Linux };
+void emit_executable(const IR& code, const std::string& output, Target target);

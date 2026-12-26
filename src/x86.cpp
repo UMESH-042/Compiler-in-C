@@ -1,25 +1,16 @@
-#include "compiler.hpp"
+#include "image.hpp"
 #include <climits>
-#include <cstdint>
-#include <cstring>
-#include <elf.h>
-#include <map>
 #include <stdexcept>
-#include <sys/stat.h>
-#include <unistd.h>
 
 namespace {
-using Byte = std::uint8_t;
-using Bytes = std::vector<Byte>;
 using std::string;
-constexpr size_t header = sizeof(Elf64_Ehdr) + 2 * sizeof(Elf64_Phdr);
-constexpr uint64_t base = 0x400000;
-
 // Internal calling convention: push arguments left to right, caller cleans
 // them up. Return in eax. Only rbp and rsp survive calls. Each expression
 // slot is eight bytes, but scalar arithmetic uses the low 32 bits.
 class Encoder {
-    Bytes image = Bytes(header);
+    Target target;
+    Bytes image;
+    Imports imports;
     std::map<string, size_t> symbols;
     std::vector<std::pair<size_t,string>> references;
     std::vector<std::pair<string,string>> strings;
@@ -37,8 +28,30 @@ class Encoder {
         word(0);
     }
     void write_stdout() {
+        if (target == Target::Windows) {
+            bytes({0xe8}); relative("$write");
+            return;
+        }
         // write(1, rsi, rdx)
         bytes({0xb8,1,0,0,0, 0x89,0xc7, 0x0f,0x05});
+    }
+    void api(const string& name) {
+        bytes({0xff,0x15}); // call qword ptr [rip + displacement]
+        relative("$" + name);
+    }
+    void windows_writer() {
+        mark("$write");
+        // Adapt the private stack ABI to Win64. Reserve 32 bytes of shadow
+        // space, the fifth argument, a DWORD result and the saved length.
+        bytes({0x55, 0x48,0x89,0xe5, 0x48,0x83,0xe4,0xf0, 0x48,0x83,0xec,64});
+        bytes({0x89,0x54,0x24,48}); // save edx, rsi is nonvolatile on Win64
+        bytes({0xb9}); word(-11); // STD_OUTPUT_HANDLE
+        api("GetStdHandle");
+        bytes({0x48,0x89,0xc1, 0x48,0x89,0xf2}); // handle, buffer
+        bytes({0x44,0x8b,0x44,0x24,48, 0x4c,0x8d,0x4c,0x24,40}); // count, &written
+        bytes({0x48,0xc7,0x44,0x24,32,0,0,0,0}); // lpOverlapped = nullptr
+        api("WriteFile");
+        bytes({0xc9,0xc3});
     }
     void print_integer() {
         mark("$int");
@@ -129,62 +142,35 @@ class Encoder {
             image.insert(image.end(), data.begin(), data.end());
         }
         if (image.size() > INT_MAX) throw std::runtime_error("program too large");
+        if (target == Target::Windows) {
+            imports = windows_imports(image.size());
+            symbols.insert(imports.slots.begin(), imports.slots.end());
+        }
         for (auto& [at, name] : references) {
             uint32_t delta = uint32_t(symbols.at(name)) - uint32_t(at + 4);
             for (int i = 0; i < 4; ++i) image[at+i] = Byte(delta >> (8*i));
         }
     }
-    void headers() {
-        Elf64_Ehdr h{};
-        std::memcpy(h.e_ident, ELFMAG, SELFMAG);
-        h.e_ident[EI_CLASS] = ELFCLASS64;
-        h.e_ident[EI_DATA] = ELFDATA2LSB;
-        h.e_ident[EI_VERSION] = h.e_version = EV_CURRENT;
-        h.e_type = ET_EXEC;
-        h.e_machine = EM_X86_64;
-        h.e_entry = base + header;
-        h.e_ehsize = h.e_phoff = sizeof h;
-        h.e_phentsize = sizeof(Elf64_Phdr);
-        h.e_phnum = 2;
-        Elf64_Phdr segments[2]{};
-        auto& load = segments[0];
-        load.p_type = PT_LOAD;
-        load.p_flags = PF_R | PF_X;
-        load.p_vaddr = load.p_paddr = base;
-        load.p_memsz = load.p_filesz = image.size();
-        load.p_align = 4096;
-        segments[1].p_type = PT_GNU_STACK;
-        segments[1].p_flags = PF_R | PF_W;
-        std::memcpy(image.data(), &h, sizeof h);
-        std::memcpy(image.data()+sizeof h, segments, sizeof segments);
-    }
 public:
+    explicit Encoder(Target t) : target(t) {}
     Bytes build(const IR& ir) {
         bytes({0xe8}); relative("main");
-        bytes({0x89,0xc7, 0xb8,60,0,0,0, 0x0f,0x05}); // exit(eax)
+        if (target == Target::Windows) {
+            bytes({0x89,0xc1, 0x48,0x83,0xe4,0xf0, 0x48,0x83,0xec,32});
+            api("ExitProcess");
+            bytes({0xcc}); // ExitProcess cannot return
+            windows_writer();
+        } else {
+            bytes({0x89,0xc7, 0xb8,60,0,0,0, 0x0f,0x05}); // exit(eax)
+        }
         for (auto& ins : ir) encode(ins);
         print_integer();
         link();
-        headers();
-        return std::move(image);
+        return package(image, imports, target);
     }
 };
 }
 
-void emit_elf(const IR& code, const string& output) {
-    auto image = Encoder{}.build(code);
-    string temp = output + ".XXXXXX";
-    int fd = mkstemp(temp.data());
-    if (fd < 0) throw std::runtime_error("cannot create output near " + output);
-    size_t pos = 0;
-    while (pos < image.size()) {
-        auto n = write(fd, image.data()+pos, image.size()-pos);
-        if (n <= 0) break;
-        pos += n;
-    }
-    bool ok = pos == image.size() && fchmod(fd, 0700) == 0;
-    if (close(fd) || !ok || rename(temp.c_str(), output.c_str())) {
-        unlink(temp.c_str());
-        throw std::runtime_error("cannot write executable " + output);
-    }
+void emit_executable(const IR& code, const string& output, Target target) {
+    save_image(Encoder(target).build(code), output);
 }

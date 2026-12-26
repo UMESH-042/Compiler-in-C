@@ -1,0 +1,29 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Compiler: build and run hello",
+            "type": "process",
+            "command": "make",
+            "args": ["run"],
+            "windows": {
+                "command": "cmd.exe",
+                "args": ["/d", "/c", "windows.cmd", "run"]
+            },
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Compiler: test",
+            "type": "process",
+            "command": "make",
+            "args": ["test"],
+            "windows": {
+                "command": "cmd.exe",
+                "args": ["/d", "/c", "windows.cmd", "test"]
+            },
+            "group": "test",
+            "problemMatcher": "$gcc"
+        }
+    ]
+}

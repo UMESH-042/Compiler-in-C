@@ -72,3 +72,11 @@ reject 'int main(){} int main(){}' 'duplicate'
 reject '#include <vector>' 'only built-in'
 if compile tests/containers.cpp -o "$dir/invalid" 2>/dev/null; then exit 1; fi
 echo 'Native checks passed'
+
+compile --target windows tests/hello.cpp -o "$dir/hello.exe"
+objdump -p "$dir/hello.exe" > "$dir/imports"
+for symbol in pei-x86-64 KERNEL32.dll GetStdHandle WriteFile ExitProcess; do
+    grep -Fq "$symbol" "$dir/imports"
+done
+if compile --target unsupported tests/hello.cpp -o "$dir/bad"; then exit 1; fi
+echo 'PE cross-compilation checks passed'

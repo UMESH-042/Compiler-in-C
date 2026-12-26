@@ -11,7 +11,7 @@ namespace fs = std::filesystem;
 
 namespace {
 constexpr auto usage =
-    "Usage: cppcompiler <file.cpp>... [-o output]\n"
+    "Usage: cppcompiler <file.cpp>... [--target windows|linux] [-o output]\n"
     "       cppcompiler <file.cpp> [--tokens|--ast|--ir]\n";
 
 Lexer read_source(const std::string& file) {
@@ -37,7 +37,7 @@ void inspect(const std::string& file, bool tokens) {
     }
 }
 
-int compile(const std::vector<std::string>& files, const std::string& output, bool show_ir) {
+int compile(const std::vector<std::string>& files, const std::string& output, bool show_ir, Target target) {
     std::vector<Unit> units;
     for (const auto& file : files) {
         std::error_code ec;
@@ -52,7 +52,7 @@ int compile(const std::vector<std::string>& files, const std::string& output, bo
     auto code = lower(units);
     optimize(code);
     if (show_ir) dump(code, std::cout);
-    else emit_elf(code, output);
+    else emit_executable(code, output, target);
     return 0;
 }
 }
@@ -60,6 +60,12 @@ int compile(const std::vector<std::string>& files, const std::string& output, bo
 int main(int argc, char** argv) try {
     std::vector<std::string> files;
     std::string mode, output;
+#ifdef _WIN32
+    Target target = Target::Windows;
+#else
+    Target target = Target::Linux;
+#endif
+    bool explicit_target = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--help") {
@@ -69,6 +75,14 @@ int main(int argc, char** argv) try {
         if (arg == "--tokens" || arg == "--ast" || arg == "--ir") {
             if (!mode.empty()) throw std::invalid_argument("choose one inspection mode");
             mode = arg;
+        } else if (arg == "--target") {
+            if (explicit_target || ++i == argc)
+                throw std::invalid_argument("expected one target: windows or linux");
+            explicit_target = true;
+            std::string name = argv[i];
+            if (name == "windows") target = Target::Windows;
+            else if (name == "linux") target = Target::Linux;
+            else throw std::invalid_argument("unknown target: " + name);
         } else if (arg == "-o") {
             if (!output.empty() || ++i == argc || !*argv[i])
                 throw std::invalid_argument("expected one output path");
@@ -85,8 +99,11 @@ int main(int argc, char** argv) try {
         return 2;
     }
     if (mode.empty() || mode == "--ir") {
-        if (output.empty()) output = fs::path(files.front()).stem().string();
-        return compile(files, output, mode == "--ir");
+        if (output.empty()) {
+            output = fs::path(files.front()).stem().string();
+            if (target == Target::Windows) output += ".exe";
+        }
+        return compile(files, output, mode == "--ir", target);
     }
     try {
         inspect(files.front(), mode == "--tokens");

@@ -1,0 +1,23 @@
+name: Native compiler checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build compiler with Windows Clang
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory build
+          $sources = (Get-ChildItem src/*.cpp).FullName
+          clang++ -std=c++17 -Wall -Isrc $sources -o build/cppcompiler.exe
+      - name: Run generated PE programs and check ELF output
+        shell: pwsh
+        run: ./tests/windows.ps1
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test
