@@ -7,15 +7,24 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build compiler with Windows Clang
+      - name: Install portable Windows toolchain
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          New-Item -ItemType Directory build
-          $sources = (Get-ChildItem src/*.cpp).FullName
-          clang++ -std=c++17 -Wall -Isrc $sources -o build/cppcompiler.exe
-      - name: Run generated PE programs and check ELF output
-        shell: pwsh
-        run: ./tests/windows.ps1
+          $tag = '20261215'
+          $name = "llvm-mingw-$tag-ucrt-x86_64.zip"
+          $release = gh api "repos/mstorsjo/llvm-mingw/releases/tags/$tag" | ConvertFrom-Json
+          $asset = $release.assets | Where-Object name -eq $name
+          if (!$asset.digest) { throw "No published checksum for $name" }
+          gh release download $tag -R mstorsjo/llvm-mingw -p $name
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash
+          if ("sha256:$hash" -ne $asset.digest) { throw 'Checksum mismatch' }
+          tar -xf $name -C $env:RUNNER_TEMP
+          "LLVM_MINGW=$env:RUNNER_TEMP\$([IO.Path]::GetFileNameWithoutExtension($name))" >> $env:GITHUB_ENV
+      - name: Build and test with the VS Code entry point
+        shell: cmd
+        run: windows.cmd test
   linux:
     runs-on: ubuntu-latest
     steps:
