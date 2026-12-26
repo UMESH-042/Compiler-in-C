@@ -1,99 +1,58 @@
-# C Compiler in C++ (C++17)
+# C++ compiler driver and handwritten frontend
 
-An educational, hand-written compiler frontend for a small subset of C.
-Originally written in C in 2025; migrated to C++17 while retaining the
-original lexer → parser → abstract syntax tree (AST) structure.
-
-## What works today
-
-- Lexer: identifiers, keywords, decimal numbers, strings, character literals,
-  comments, preprocessor directive tokens, include headers and common operators.
-- Parser: declarations with optional initializers, assignments, arithmetic,
-  comparison, logical and bitwise expressions, parentheses, blocks, if/else,
-  return statements, zero-parameter function definitions and named function calls.
-- AST: tree output with deterministic operator precedence and associativity;
-  automatic ownership through `std::unique_ptr` and `std::vector`.
-- Diagnostics: line/column information, invalid syntax and unterminated literals
-  or comments; nonzero exit status on errors.
-
-This is a **frontend prototype**, not an implementation of full ISO C.
-It does not generate executables, perform type checking, expand macros,
-or parse general C constructs such as loops, arrays, pointers, typed function
-parameters, structs and declarations with multiple declarators.
-
-## Architecture
-
-```
-C source file (.c)
-    |
-    v
-Lexer -> Tokens (type, lexeme, line, column)
-    |
-    v
-Recursive-descent / precedence-climbing parser
-    |
-    v
-Abstract syntax tree -> printed AST
-```
+Build C++17 programs, inspect tokens, or print an abstract syntax tree (AST).
+All project sources and tests are written in C++.
 
 ## Build and run
 
-Requirements: a C++17 compiler, GNU Make and a POSIX-style shell (Linux,
-macOS, or Windows using MSYS2/MinGW).
+Use GNU Make, a POSIX-style shell and a recent GCC installation with g++.
+On Windows use the MSYS2 MinGW shell. Run from the repository root.
 
 ```sh
 make
-./build/ccompiler tests/test.c
-./build/ccompiler tests/test.c --tokens
-./build/ccompiler tests/sample1.c --ast
+./build/cppcompiler tests/hello.cpp -o build/hello
+./build/hello
+# Answer: 42
 make test
 ```
 
-Without Make:
+## Compile a program
 
 ```sh
-g++ -std=c++17 -Wall -Wextra -Wpedantic src/main.cpp src/lexer.cpp src/parser.cpp src/ast.cpp -o ccompiler
-./ccompiler tests/test.c
+./build/cppcompiler main.cpp
+./build/cppcompiler main.cpp helpers.cpp -o build/app
+./build/cppcompiler tests/containers.cpp -o build/containers
+./build/containers
+# 42
 ```
 
-## Example
+The driver accepts .cpp, .cc and .cxx files. By default it writes an executable
+named after the first input in the current directory, with .exe on Windows.
+Use -o to choose another path. Create the output directory first.
 
-Input:
+Compilation runs g++ with -std=c++17 and forwards diagnostics and exit status.
+Set CXX to a single compatible compiler executable, such as clang++, to
+change the toolchain. The external compiler handles preprocessing, parsing,
+type checking, code generation and linking. It must be available at runtime.
+The driver never runs the resulting program automatically.
 
-```c
-int a;
-a = 5 + 2 * 3;
+## Explore the handwritten frontend
+
+```sh
+./build/cppcompiler tests/hello.cpp --tokens
+./build/cppcompiler tests/hello.cpp --ast
 ```
 
-AST:
+These modes work on a single file independently of compilation.
+The lexer records source locations. The recursive-descent parser uses
+precedence climbing to build expressions and owns the tree with smart pointers.
 
-```
-Program
-  VarDecl: a
-    Identifier: int
-  Assign to: a
-    BinaryExpr: +
-      Number: 5
-      BinaryExpr: *
-        Number: 2
-        Number: 3
-```
+Try changing the arguments of add in tests/hello.cpp to 2 + 3 * 4 and 5.
+In the AST the multiplication appears under the addition.
 
-## Project structure
-
-- `src/lexer.*` — lexer, tokens and position tracking
-- `src/parser.*` — syntax parser
-- `src/ast.*` — AST ownership and display
-- `src/main.cpp` — command-line entry point
-- `tests/` — original sample, positive/negative samples and frontend tests
-
-## Roadmap
-
-1. Expand the supported C grammar.
-2. Add a symbol table, scopes and semantic/type analysis.
-3. Define an intermediate representation and implement lowering.
-4. Implement code generation and executable output.
-5. Add optimization passes and broader conformance tests.
-
-See [Crafting Interpreters](https://craftinginterpreters.com/) for background
-reading on hand-written language implementations.
+The parser covers simple typed functions, declarations, auto, booleans,
+qualified names such as std::cout, calls, operators, blocks, if/else and return.
+It skips directives without expanding macros and performs no type checking.
+Classes, templates and range-based loops in tests/containers.cpp work in
+compile mode and are outside the handwritten parser's subset.
+tests/invalid.cpp intentionally contains a syntax error to test diagnostics.

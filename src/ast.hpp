@@ -6,7 +6,7 @@
 
 enum class ASTNodeType {
     Program, VarDecl, Assignment, BinaryExpr, UnaryExpr, NumberLiteral,
-    Identifier, StringLiteral, CharLiteral, Block, Function, If, Return,
+    Identifier, StringLiteral, CharLiteral, BoolLiteral, Block, Function, If, Return,
     Call, ExpressionStatement, Empty
 };
 

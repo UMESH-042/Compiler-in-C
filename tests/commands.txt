@@ -1,9 +1,6 @@
-Build and run the compiler frontend with C++17:
-
-    make
-    ./build/ccompiler tests/test.c
-    ./build/ccompiler tests/test.c --tokens
-    ./build/ccompiler tests/sample1.c --ast
-    make test
-
-For Windows (MinGW/MSYS2), use g++ and make in the shell.
+make
+./build/cppcompiler tests/hello.cpp --tokens
+./build/cppcompiler tests/hello.cpp --ast
+./build/cppcompiler tests/hello.cpp -o build/hello
+./build/hello
+make test

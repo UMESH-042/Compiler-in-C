@@ -7,6 +7,12 @@
 using T = TokenType;
 namespace {
 const std::unordered_map<std::string, T> keywords = {
+    {"auto", T::AUTO}, {"bool", T::BOOL}, {"double", T::DOUBLE},
+    {"true", T::TRUE_LITERAL}, {"false", T::FALSE_LITERAL},
+    {"class", T::KEYWORD}, {"namespace", T::KEYWORD}, {"using", T::KEYWORD},
+    {"template", T::KEYWORD}, {"typename", T::KEYWORD}, {"const", T::KEYWORD},
+    {"constexpr", T::KEYWORD}, {"public", T::KEYWORD}, {"private", T::KEYWORD},
+    {"nullptr", T::KEYWORD}, {"new", T::KEYWORD}, {"delete", T::KEYWORD},
     {"if", T::IF},
     {"else", T::ELSE},
     {"for", T::FOR},
@@ -30,6 +36,7 @@ const std::unordered_map<std::string, T> keywords = {
     {"sizeof", T::SIZEOF},
 };
 const std::unordered_map<std::string, T> symbols = {
+    {"::", T::SCOPE},
     {"++", T::INCREMENT},
     {"--", T::DECREMENT},
     {"==", T::EQUAL},
@@ -179,6 +186,12 @@ std::string_view token_type_to_string(TokenType type) {
     case T::RETURN: return "RETURN";
     case T::DO: return "DO";
     case T::GOTO: return "GOTO";
+    case T::SCOPE: return "SCOPE";
+    case T::AUTO: return "AUTO";
+    case T::BOOL: return "BOOL";
+    case T::TRUE_LITERAL: return "TRUE_LITERAL";
+    case T::FALSE_LITERAL: return "FALSE_LITERAL";
+    case T::DOUBLE: return "DOUBLE";
     case T::INT: return "INT";
     case T::FLOAT: return "FLOAT";
     case T::CHAR: return "CHAR";

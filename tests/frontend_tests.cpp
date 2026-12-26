@@ -13,9 +13,9 @@ template<class F> void rejects(F f) {
     throw std::runtime_error("expected an error");
 }
 int main() {
-    Lexer lexer("#include <sys/types.h>\nint a; a<10; a<=20; a<<2; // comment\n\"a\\\"b\"");
+    Lexer lexer("#include <iostream>\nint a; a<10; a<=20; a<<2; // comment\n\"a\\\"b\"");
     check(lexer.next().type == T::PREPROCESSOR, "directive");
-    check(lexer.next().value == "<sys/types.h>", "header");
+    check(lexer.next().value == "<iostream>", "header");
     check(lexer.next().line == 2, "line number");
     check(lexer.next().value == "a", "identifier");
     check(lexer.next().type == T::SEMICOLON, "semicolon");
@@ -42,6 +42,10 @@ int main() {
     check(ast->children[2]->right->left->token.value == "-", "left associativity");
     check(ast->children[3]->right->left->token.value == "+", "parentheses");
     check(ast->children[4]->right->type == A::Assignment, "right associative assignment");
+    auto cpp = parse("bool same(int a, int b) { return a == b; }");
+    check(cpp->children.front()->children.size() == 2, "typed parameters");
+    auto stream = parse("std::cout << true;");
+    check(stream->children.front()->right->right->type == A::BoolLiteral, "boolean output");
     auto fn = parse("#define X 1\nint main(){ if (1<2) foo(1,2); else return 3; }");
     check(fn->children.size() == 1 && fn->children[0]->type == A::Function, "function");
     check(fn->children[0]->right->children[0]->children.size() == 2, "if/else");

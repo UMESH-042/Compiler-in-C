@@ -2,7 +2,7 @@ CXX ?= g++
 CXXFLAGS ?= -std=c++17 -Wall -Wextra -Wpedantic -O2
 CPPFLAGS += -Isrc
 BUILD := build
-BIN := $(BUILD)/ccompiler
+BIN := $(BUILD)/cppcompiler
 CORE := src/lexer.cpp src/parser.cpp src/ast.cpp
 HEADERS := $(wildcard src/*.hpp)
 
@@ -21,9 +21,15 @@ $(BUILD):
 
 test: $(BIN) $(BUILD)/frontend_tests
 	./$(BUILD)/frontend_tests
-	./$(BIN) tests/test.c --ast
-	./$(BIN) tests/sample1.c --ast
-	! ./$(BIN) tests/sample2.c --ast
+	./$(BIN) tests/hello.cpp --tokens | grep -q 'SCOPE ::'
+	./$(BIN) tests/hello.cpp --ast | grep -q 'Identifier: std::cout'
+	./$(BIN) tests/hello.cpp -o $(BUILD)/hello
+	test "$$(./$(BUILD)/hello)" = "Answer: 42"
+	./$(BIN) tests/containers.cpp -o "$(BUILD)/template test"
+	test "$$('./$(BUILD)/template test')" = "42"
+	! ./$(BIN) tests/invalid.cpp --ast
+	! ./$(BIN) tests/invalid.cpp -o $(BUILD)/invalid
+	! ./$(BIN) tests/hello.cpp -o tests/hello.cpp
 
 clean:
 	rm -rf $(BUILD)

@@ -16,6 +16,7 @@ void print_ast(const ASTNode& node, std::ostream& out, int indent) {
     case ASTNodeType::NumberLiteral: name = "Number"; break;
     case ASTNodeType::Identifier: name = "Identifier"; break;
     case ASTNodeType::StringLiteral: name = "String"; break;
+    case ASTNodeType::BoolLiteral: name = "Bool"; break;
     case ASTNodeType::CharLiteral: name = "Char"; break;
     case ASTNodeType::Block: name = "Block"; break;
     case ASTNodeType::Function: name = "Function"; break;
@@ -29,6 +30,6 @@ void print_ast(const ASTNode& node, std::ostream& out, int indent) {
     if (!node.token.value.empty()) out << ": " << node.token.value;
     out << '\n';
     if (node.left) print_ast(*node.left, out, indent + 1);
-    if (node.right) print_ast(*node.right, out, indent + 1);
     for (const auto& child : node.children) print_ast(*child, out, indent + 1);
+    if (node.right) print_ast(*node.right, out, indent + 1);
 }

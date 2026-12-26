@@ -7,7 +7,8 @@ using A = ASTNodeType;
 namespace {
 Token empty_token() { return {T::UNKNOWN, "", 0, 0}; }
 bool is_type(T t) {
-    return t == T::INT || t == T::FLOAT || t == T::CHAR || t == T::VOID;
+    return t == T::AUTO || t == T::BOOL || t == T::DOUBLE ||
+           t == T::INT || t == T::FLOAT || t == T::CHAR || t == T::VOID;
 }
 int precedence(T type) {
     switch (type) {
@@ -55,11 +56,13 @@ void Parser::error(const std::string& message) const {
 }
 Node Parser::parse_primary() {
     switch (current_.type) {
+    case T::TRUE_LITERAL: case T::FALSE_LITERAL: return create_node(A::BoolLiteral, take());
     case T::NUMBER: return create_node(A::NumberLiteral, take());
     case T::STRING: return create_node(A::StringLiteral, take());
     case T::CHAR_LITERAL: return create_node(A::CharLiteral, take());
     case T::IDENTIFIER: {
         auto name = take();
+        while (match(T::SCOPE)) name.value += "::" + expect(T::IDENTIFIER).value;
         if (!match(T::OPEN_PAREN)) return create_node(A::Identifier, std::move(name));
         auto call = create_node(A::Call, std::move(name));
         if (current_.type != T::CLOSE_PAREN) {
@@ -115,7 +118,16 @@ Node Parser::parse_statement() {
         if (match(T::OPEN_PAREN)) {
             auto fn = create_node(A::Function, name);
             fn->left = create_node(A::Identifier, type);
-            if (current_.type == T::VOID) advance();
+            if (!match(T::VOID) && current_.type != T::CLOSE_PAREN) {
+                do {
+                    if (!is_type(current_.type) || current_.type == T::VOID || current_.type == T::AUTO)
+                        error("expected parameter type");
+                    auto param_type = take();
+                    auto param = create_node(A::VarDecl, expect(T::IDENTIFIER));
+                    param->left = create_node(A::Identifier, param_type);
+                    fn->children.push_back(std::move(param));
+                } while (match(T::COMMA));
+            }
             expect(T::CLOSE_PAREN);
             fn->right = parse_block();
             return fn;

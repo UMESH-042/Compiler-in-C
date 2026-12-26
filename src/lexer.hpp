@@ -27,6 +27,7 @@ enum class TokenType {
     RETURN,
     DO,
     GOTO,
+    SCOPE, AUTO, BOOL, TRUE_LITERAL, FALSE_LITERAL, DOUBLE,
     INT,
     FLOAT,
     CHAR,

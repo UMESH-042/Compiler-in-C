@@ -1,5 +1,5 @@
 /build/
-/ccompiler
+/cppcompiler
 /compiler.exe
 *.o
 *.obj
