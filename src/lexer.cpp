@@ -37,6 +37,14 @@ const std::unordered_map<std::string, T> keywords = {
 };
 const std::unordered_map<std::string, T> symbols = {
     {"::", T::SCOPE},
+    {"+=", T::ASSIGN},
+    {"-=", T::ASSIGN},
+    {"*=", T::ASSIGN},
+    {"/=", T::ASSIGN},
+    {"%=", T::ASSIGN},
+    {"&=", T::ASSIGN},
+    {"|=", T::ASSIGN},
+    {"^=", T::ASSIGN},
     {"++", T::INCREMENT},
     {"--", T::DECREMENT},
     {"==", T::EQUAL},

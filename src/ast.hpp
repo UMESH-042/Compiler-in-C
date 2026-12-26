@@ -7,12 +7,13 @@
 enum class ASTNodeType {
     Program, VarDecl, Assignment, BinaryExpr, UnaryExpr, NumberLiteral,
     Identifier, StringLiteral, CharLiteral, BoolLiteral, Block, Function, If, Return,
-    Call, ExpressionStatement, Empty
+    While, For, Break, Continue, Update, Call, ExpressionStatement, Empty
 };
 
 struct ASTNode {
     ASTNodeType type;
     Token token;
+    bool read_only = false;
     std::unique_ptr<ASTNode> left, right;
     std::vector<std::unique_ptr<ASTNode>> children;
 

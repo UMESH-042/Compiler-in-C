@@ -27,19 +27,9 @@ int precedence(T type) {
     }
 }
 }
-Parser::Parser(Lexer lexer) : lexer_(std::move(lexer)), current_(empty_token()) { advance(); }
+Parser::Parser(Lexer lexer) : tokens_(preprocess(std::move(lexer))) { advance(); }
 void Parser::advance() {
-    current_ = lexer_.next();
-    for (;;) {
-        if (current_.type == T::COMMENT_SINGLE_LINE || current_.type == T::COMMENT_MULTI_LINE) {
-            current_ = lexer_.next();
-        } else if (current_.type == T::PREPROCESSOR) {
-            // Recognize directives lexically; no macro expansion.
-            const auto line = current_.line;
-            do { current_ = lexer_.next(); }
-            while (current_.type != T::END_OF_FILE && current_.line == line);
-        } else break;
-    }
+    if (pos_ < tokens_.size()) current_ = tokens_[pos_++];
 }
 Token Parser::take() { auto result = current_; advance(); return result; }
 bool Parser::match(T type) {
@@ -63,6 +53,11 @@ Node Parser::parse_primary() {
     case T::IDENTIFIER: {
         auto name = take();
         while (match(T::SCOPE)) name.value += "::" + expect(T::IDENTIFIER).value;
+        if (current_.type == T::INCREMENT || current_.type == T::DECREMENT) {
+            auto update = create_node(A::Update, take());
+            update->left = create_node(A::Identifier, name);
+            return update;
+        }
         if (!match(T::OPEN_PAREN)) return create_node(A::Identifier, std::move(name));
         auto call = create_node(A::Call, std::move(name));
         if (current_.type != T::CLOSE_PAREN) {
@@ -70,6 +65,11 @@ Node Parser::parse_primary() {
         }
         expect(T::CLOSE_PAREN);
         return call;
+    }
+    case T::INCREMENT: case T::DECREMENT: {
+        auto update = create_node(A::Update, take());
+        update->right = create_node(A::Identifier, expect(T::IDENTIFIER));
+        return update;
     }
     case T::OPEN_PAREN: {
         advance(); auto node = parse_expression(); expect(T::CLOSE_PAREN); return node;
@@ -90,6 +90,13 @@ Node Parser::parse_expression(int minimum) {
         auto right = parse_expression(p + (assign ? 0 : 1));
         if (assign) {
             auto node = create_node(A::Assignment, left->token);
+            if (op.value != "=") {
+                op.value.pop_back();
+                auto binary = create_node(A::BinaryExpr, op);
+                binary->left = std::move(left);
+                binary->right = std::move(right);
+                right = std::move(binary);
+            }
             node->right = std::move(right);
             left = std::move(node);
         } else {
@@ -112,31 +119,64 @@ Node Parser::parse_block() {
 }
 Node Parser::parse_statement() {
     if (current_.type == T::OPEN_BRACE) return parse_block();
+    bool read_only = current_.value == "const";
+    if (read_only) advance();
+    if (read_only && !is_type(current_.type)) error("expected type after const");
     if (is_type(current_.type)) {
         auto type = take();
         auto name = expect(T::IDENTIFIER);
         if (match(T::OPEN_PAREN)) {
+            if (read_only) error("const function results unsupported");
             auto fn = create_node(A::Function, name);
             fn->left = create_node(A::Identifier, type);
             if (!match(T::VOID) && current_.type != T::CLOSE_PAREN) {
                 do {
+                    bool constant = current_.value == "const";
+                    if (constant) advance();
                     if (!is_type(current_.type) || current_.type == T::VOID || current_.type == T::AUTO)
                         error("expected parameter type");
                     auto param_type = take();
-                    auto param = create_node(A::VarDecl, expect(T::IDENTIFIER));
+                    auto param = create_node(A::VarDecl, current_.type == T::IDENTIFIER
+                        ? take() : empty_token());
+                    param->read_only = constant;
                     param->left = create_node(A::Identifier, param_type);
                     fn->children.push_back(std::move(param));
                 } while (match(T::COMMA));
             }
             expect(T::CLOSE_PAREN);
-            fn->right = parse_block();
+            if (!match(T::SEMICOLON)) fn->right = parse_block();
             return fn;
         }
         auto decl = create_node(A::VarDecl, name);
+        decl->read_only = read_only;
         decl->left = create_node(A::Identifier, type);
         if (match(T::ASSIGN)) decl->right = parse_expression();
         expect(T::SEMICOLON);
         return decl;
+    }
+    if (current_.type == T::BREAK || current_.type == T::CONTINUE) {
+        auto keyword = take();
+        auto node = create_node(keyword.type == T::BREAK ? A::Break : A::Continue, keyword);
+        expect(T::SEMICOLON);
+        return node;
+    }
+    if (current_.type == T::WHILE || current_.type == T::FOR) {
+        auto keyword = take();
+        auto loop = create_node(keyword.type == T::FOR ? A::For : A::While, keyword);
+        expect(T::OPEN_PAREN);
+        if (loop->type == A::For) {
+            auto init = parse_statement();
+            if (init->type != A::VarDecl && init->type != A::Assignment &&
+                init->type != A::ExpressionStatement && init->type != A::Empty)
+                error("expected loop initializer");
+            loop->children.push_back(std::move(init));
+            if (current_.type != T::SEMICOLON) loop->left = parse_expression();
+            expect(T::SEMICOLON);
+            if (current_.type != T::CLOSE_PAREN) loop->right = parse_expression();
+        } else loop->left = parse_expression();
+        expect(T::CLOSE_PAREN);
+        loop->children.push_back(parse_statement());
+        return loop;
     }
     if (current_.type == T::IF) {
         auto node = create_node(A::If, take());

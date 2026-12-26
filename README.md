@@ -1,12 +1,15 @@
-# C++ compiler driver and handwritten frontend
+# Compiler-in-CPP
 
-Build C++17 programs, inspect tokens, or print an abstract syntax tree (AST).
-All project sources and tests are written in C++.
+A handwritten compiler for a small C++ subset on x86-64 Linux. It turns
+source files directly into a static ELF executable. Compilation runs in one
+process without invoking a host compiler, assembler, linker or shell.
+Generated programs use Linux system calls for output and process exit.
 
-## Build and run
+## Try it
 
-Use GNU Make, a POSIX-style shell and a recent GCC installation with g++.
-On Windows use the MSYS2 MinGW shell. Run from the repository root.
+Use Linux x86-64 or an x86-64 Linux distribution in WSL on Windows.
+Building the compiler itself requires Make, a C++17 toolchain and Linux
+development headers. The compiler is not self-hosting.
 
 ```sh
 make
@@ -16,43 +19,58 @@ make
 make test
 ```
 
-## Compile a program
+To check independence from external tools after building, try
 
 ```sh
-./build/cppcompiler main.cpp
-./build/cppcompiler main.cpp helpers.cpp -o build/app
-./build/cppcompiler tests/containers.cpp -o build/containers
-./build/containers
-# 42
+PATH=/nonexistent CXX=/nonexistent ./build/cppcompiler tests/hello.cpp -o build/hello
+./build/hello
 ```
 
-The driver accepts .cpp, .cc and .cxx files. By default it writes an executable
-named after the first input in the current directory, with .exe on Windows.
-Use -o to choose another path. Create the output directory first.
+Use one or more .cpp, .cc or .cxx files. Without -o the executable takes
+the first input's stem in the current directory. The compiler never runs it.
 
-Compilation runs g++ with -std=c++17 and forwards diagnostics and exit status.
-Set CXX to a single compatible compiler executable, such as clang++, to
-change the toolchain. The external compiler handles preprocessing, parsing,
-type checking, code generation and linking. It must be available at runtime.
-The driver never runs the resulting program automatically.
-
-## Explore the handwritten frontend
+## Follow a program through the compiler
 
 ```sh
 ./build/cppcompiler tests/hello.cpp --tokens
 ./build/cppcompiler tests/hello.cpp --ast
+./build/cppcompiler tests/hello.cpp --ir
 ```
 
-These modes work on a single file independently of compilation.
-The lexer records source locations. The recursive-descent parser uses
-precedence climbing to build expressions and owns the tree with smart pointers.
+1. src/lexer.cpp produces tokens with line and column numbers. --tokens
+   displays these before preprocessing.
+2. src/preprocess.cpp handles object-like #define and #undef directives
+   and recognizes the built-in <iostream> header.
+3. src/parser.cpp builds the syntax tree with recursive descent and
+   precedence climbing. --ast prints it.
+4. src/semantic.cpp gathers signatures across files, resolves scoped names,
+   checks calls and returns, and lowers expressions and control flow to a
+   stack-based intermediate representation (IR).
+5. src/ir.cpp folds constant arithmetic. For example, 2 + 5 * 8 becomes
+   a single const 42 instruction in --ir.
+6. src/x86.cpp encodes instructions, patches relative branches, calls and
+   string addresses, and writes ELF headers and machine code in one file.
+   It uses a private stack calling convention. Arguments are pushed left
+   to right. The callee returns a scalar in eax.
 
-Try changing the arguments of add in tests/hello.cpp to 2 + 3 * 4 and 5.
-In the AST the multiplication appears under the addition.
+## Language coverage
 
-The parser covers simple typed functions, declarations, auto, booleans,
-qualified names such as std::cout, calls, operators, blocks, if/else and return.
-It skips directives without expanding macros and performs no type checking.
-Classes, templates and range-based loops in tests/containers.cpp work in
-compile mode and are outside the handwritten parser's subset.
-tests/invalid.cpp intentionally contains a syntax error to test diagnostics.
+- int main(), functions, prototypes, recursion, local variables, const,
+  int (signed 32-bit), char (signed byte), bool, local auto and void results
+- Arithmetic, comparisons, bitwise operations, short-circuit logic,
+  assignment, compound arithmetic assignments and increment/decrement
+- Blocks, if/else, for, while, break, continue and return
+- Built-in std::cout with integer, boolean, character and literal string
+  output, plus std::endl. Output is unbuffered.
+
+This is an educational subset. It does not implement general headers,
+conditional preprocessing, the standard library, classes, templates,
+overloading, pointers, references, arrays, floating point, global variables,
+exceptions or external object linking. tests/containers.cpp records a future
+language target and is expected to fail. There is no fallback compiler.
+
+The compiler resolves functions across all input files regardless of
+declaration order. Plain uninitialized locals are zero-filled. Return
+checking is conservative for loops. It does not diagnose all invalid C++
+or handle undefined behavior such as division by zero. Native Windows PE
+and macOS binaries are outside this target.

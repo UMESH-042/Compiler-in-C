@@ -22,6 +22,11 @@ void print_ast(const ASTNode& node, std::ostream& out, int indent) {
     case ASTNodeType::Function: name = "Function"; break;
     case ASTNodeType::If: name = "If"; break;
     case ASTNodeType::Return: name = "Return"; break;
+    case ASTNodeType::While: name = "While"; break;
+    case ASTNodeType::For: name = "For"; break;
+    case ASTNodeType::Break: name = "Break"; break;
+    case ASTNodeType::Continue: name = "Continue"; break;
+    case ASTNodeType::Update: name = "Update"; break;
     case ASTNodeType::Call: name = "Call"; break;
     case ASTNodeType::ExpressionStatement: name = "ExpressionStatement"; break;
     case ASTNodeType::Empty: name = "Empty"; break;

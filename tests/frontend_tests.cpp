@@ -53,6 +53,6 @@ int main() {
     rejects([] { parse("int a"); });
     rejects([] { parse("int main(){"); });
     rejects([] { parse("1=2;"); });
-    rejects([] { parse("while (1) {}"); });
+    rejects([] { parse("while () {}"); });
     std::cout << "All frontend checks passed\n";
 }

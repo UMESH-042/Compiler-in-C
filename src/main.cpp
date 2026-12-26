@@ -1,7 +1,5 @@
 #include "parser.hpp"
-#include <cerrno>
-#include <cstdlib>
-#include <cstring>
+#include "compiler.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -9,25 +7,23 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
-#ifdef _WIN32
-#include <process.h>
-#else
-#include <unistd.h>
-#endif
-
 namespace fs = std::filesystem;
 
 namespace {
 constexpr auto usage =
     "Usage: cppcompiler <file.cpp>... [-o output]\n"
-    "       cppcompiler <file.cpp> [--tokens|--ast]\n";
+    "       cppcompiler <file.cpp> [--tokens|--ast|--ir]\n";
 
-void inspect(const std::string& file, bool tokens) {
+Lexer read_source(const std::string& file) {
     std::ifstream stream(file, std::ios::binary);
     if (!stream) throw std::runtime_error("could not open input file");
     std::string source{std::istreambuf_iterator<char>(stream), {}};
     if (stream.bad()) throw std::runtime_error("could not read input file");
-    Lexer lexer(std::move(source));
+    return Lexer(std::move(source));
+}
+
+void inspect(const std::string& file, bool tokens) {
+    auto lexer = read_source(file);
     if (!tokens) {
         Parser parser{std::move(lexer)};
         print_ast(*parser.parse_program(), std::cout);
@@ -41,36 +37,23 @@ void inspect(const std::string& file, bool tokens) {
     }
 }
 
-int compile(const std::vector<std::string>& files, const std::string& output) {
-    const char* cxx = std::getenv("CXX");
-    std::vector<std::string> args{cxx && *cxx ? cxx : "g++", "-std=c++17", "-x", "c++"};
+int compile(const std::vector<std::string>& files, const std::string& output, bool show_ir) {
+    std::vector<Unit> units;
     for (const auto& file : files) {
         std::error_code ec;
-        if (fs::equivalent(file, output, ec))
+        if (!show_ir && fs::equivalent(file, output, ec))
             throw std::runtime_error("output would overwrite input: " + file);
-        args.push_back(fs::absolute(file).string());
+        try {
+            units.push_back({file, Parser(read_source(file)).parse_program()});
+        } catch (const std::exception& e) {
+            throw std::runtime_error(file + ": " + e.what());
+        }
     }
-    args.emplace_back("-o");
-    args.push_back(fs::absolute(output).string());
-
-    // Keep user paths as separate arguments, including spaces and shell characters.
-    std::vector<char*> argv;
-    for (auto& arg : args) argv.push_back(arg.data());
-    argv.push_back(nullptr);
-#ifdef _WIN32
-    // The Windows CRT joins arguments into a command line before spawning.
-    for (std::size_t i = 0; i < args.size(); ++i) {
-        if (args[i].find_first_of(" \t") != std::string::npos)
-            args[i] = "\"" + args[i] + "\"";
-        argv[i] = args[i].data();
-    }
-    const auto status = _spawnvp(_P_WAIT, cxx && *cxx ? cxx : "g++", argv.data());
-    if (status != -1) return static_cast<int>(status);
-#else
-    execvp(argv[0], argv.data());
-#endif
-    std::cerr << "Cannot start " << args.front() << ": " << std::strerror(errno) << '\n';
-    return 127;
+    auto code = lower(units);
+    optimize(code);
+    if (show_ir) dump(code, std::cout);
+    else emit_elf(code, output);
+    return 0;
 }
 }
 
@@ -83,7 +66,7 @@ int main(int argc, char** argv) try {
             std::cout << usage;
             return 0;
         }
-        if (arg == "--tokens" || arg == "--ast") {
+        if (arg == "--tokens" || arg == "--ast" || arg == "--ir") {
             if (!mode.empty()) throw std::invalid_argument("choose one inspection mode");
             mode = arg;
         } else if (arg == "-o") {
@@ -97,18 +80,13 @@ int main(int argc, char** argv) try {
             files.push_back(arg);
         }
     }
-    if (files.empty() || (!mode.empty() && (files.size() != 1 || !output.empty()))) {
+    if (files.empty() || (!mode.empty() && ((mode != "--ir" && files.size() != 1) || !output.empty()))) {
         std::cerr << usage;
         return 2;
     }
-    if (mode.empty()) {
-        if (output.empty()) {
-            output = fs::path(files.front()).stem().string();
-#ifdef _WIN32
-            output += ".exe";
-#endif
-        }
-        return compile(files, output);
+    if (mode.empty() || mode == "--ir") {
+        if (output.empty()) output = fs::path(files.front()).stem().string();
+        return compile(files, output, mode == "--ir");
     }
     try {
         inspect(files.front(), mode == "--tokens");
